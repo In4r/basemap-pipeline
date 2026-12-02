@@ -57,9 +57,40 @@ def validate_document(document: Any) -> list[str]:
             problems.append(
                 f"features/{fid}: length_ft {feat['length_ft']} does not match geometry ({actual:.3f})"
             )
-        if feat["confidence"]["length_ft"] != feat["length_ft"]:
+        conf = feat["confidence"]
+        if conf["length_ft"] != feat["length_ft"]:
             problems.append(f"features/{fid}: confidence.length_ft differs from length_ft")
+        problems.extend(_check_score(fid, feat, document["confidence_method"]))
     return problems
+
+
+SCORE_TOLERANCE = 0.001
+
+
+def _check_score(fid: str, feat: dict[str, Any], method: dict[str, Any]) -> list[str]:
+    """Recompute each score from its parts, so a stored score cannot drift from the formula."""
+    conf = feat["confidence"]
+    length_scale = method["min_full_confidence_length_ft"]
+    lf = min(1.0, feat["length_ft"] / length_scale)
+    out: list[str] = []
+    if "prior" not in conf:
+        expected = conf["mean_mask_probability"] * lf
+    else:
+        prior = conf["prior"]
+        tol = method["snap_tolerance_ft"]
+        floor = method["min_prior_factor"]
+        if prior["distance_ft"] is None:
+            pf = method["no_prior_factor"]
+        else:
+            if prior["distance_ft"] > tol:
+                out.append(f"features/{fid}: prior distance {prior['distance_ft']} ft exceeds snap tolerance {tol}")
+            pf = 1.0 - (1.0 - floor) * min(1.0, prior["distance_ft"] / tol)
+        if abs(prior["agreement"] - pf) > SCORE_TOLERANCE:
+            out.append(f"features/{fid}: prior.agreement {prior['agreement']} does not match inputs ({pf:.4f})")
+        expected = conf["mean_mask_probability"] * lf * pf
+    if abs(conf["score"] - expected) > SCORE_TOLERANCE:
+        out.append(f"features/{fid}: score {conf['score']} does not match its inputs ({expected:.4f})")
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:

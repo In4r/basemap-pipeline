@@ -55,6 +55,8 @@ def generate_basemap(
     use_mock: bool = False,
     epsg: int = DEFAULT_EPSG,
     out_dir: str | None = None,
+    use_mock_priors: bool = False,
+    snap_tolerance_ft: float | None = None,
     min_full_confidence_length_ft: float | None = None,
 ) -> BasemapResult:
     """Generate a geometry document for the given bounding box.
@@ -63,7 +65,13 @@ def generate_basemap(
         bbox: (min_lon, min_lat, max_lon, max_lat) as a 4-tuple or `BBox`, WGS84.
         polylines: vectorized features (`geometry_document.Polyline`) already in
             the local projected CRS. This is where the vectorizer's output plugs in.
-        use_mock: use hand-made vectors instead (marked `generator.mock = true`).
+        use_mock: use hand-made vectors and hand-made prior matches instead (marked
+            `generator.mock = true`, `generator.mock_priors = true`).
+        use_mock_priors: give real `polylines` hand-made prior matches (marked
+            `generator.mock_priors = true`) until fusion output is available. Real fusion
+            output goes in each `Polyline.prior`; set it on every polyline or on none.
+        snap_tolerance_ft: snapping tolerance for the prior-agreement term; keep equal to
+            the fusion module's value (default 25).
         epsg: EPSG code of the local projected CRS; must be in US survey feet.
         out_dir: if set, also write the document there (e.g. `data/outputs/geometry`).
         min_full_confidence_length_ft: override the confidence length scale.
@@ -77,7 +85,7 @@ def generate_basemap(
     from pyproj import CRS
 
     from basemap_pipeline import geometry_document as gd
-    from basemap_pipeline.mock_vectors import mock_polylines
+    from basemap_pipeline.mock_vectors import attach_mock_priors, mock_polylines
     from basemap_pipeline.validate import validate_document
 
     if not isinstance(bbox, BBox):
@@ -95,12 +103,24 @@ def generate_basemap(
                 "imagery -> model -> vectorizer is not wired in yet; "
                 "pass polylines=... or use_mock=True"
             )
-        polylines = mock_polylines(bbox, epsg)
+        polylines = attach_mock_priors(mock_polylines(bbox, epsg))
+        mock_priors = True
+    elif use_mock_priors:
+        polylines = attach_mock_priors(polylines)
+        mock_priors = True
+    else:
+        mock_priors = False
 
-    length_scale = (
-        gd.DEFAULT_MIN_FULL_CONFIDENCE_LENGTH_FT
-        if min_full_confidence_length_ft is None
-        else min_full_confidence_length_ft
+    defaults = gd.ConfidenceConfig()
+    config = gd.ConfidenceConfig(
+        min_full_confidence_length_ft=(
+            defaults.min_full_confidence_length_ft
+            if min_full_confidence_length_ft is None
+            else min_full_confidence_length_ft
+        ),
+        snap_tolerance_ft=(
+            defaults.snap_tolerance_ft if snap_tolerance_ft is None else snap_tolerance_ft
+        ),
     )
     document = gd.build_document(
         bbox,
@@ -108,7 +128,8 @@ def generate_basemap(
         epsg=epsg,
         crs_name=crs.name,
         mock=is_mock,
-        min_full_confidence_length_ft=length_scale,
+        config=config,
+        mock_priors=mock_priors,
     )
     problems = validate_document(document)
     if problems:

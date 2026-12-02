@@ -6,10 +6,12 @@ Shapes are laid out inside the bbox so a test run produces plausible-looking geo
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from pyproj import Transformer
 
 from basemap_pipeline.core import BBox
-from basemap_pipeline.geometry_document import Polyline
+from basemap_pipeline.geometry_document import Polyline, PriorMatch
 
 
 def mock_polylines(bbox: BBox, epsg: int) -> list[Polyline]:
@@ -30,4 +32,25 @@ def mock_polylines(bbox: BBox, epsg: int) -> list[Polyline]:
         Polyline("curb", [at(0.05, 0.38), at(0.50, 0.385), at(0.95, 0.38)], 0.91),
         Polyline("curb", [at(0.05, 0.62), at(0.50, 0.615), at(0.95, 0.62)], 0.47),
         Polyline("median", [at(0.10, 0.50), at(0.11, 0.50)], 0.70),
+    ]
+
+
+# (segment_id, distance_ft) cycled over the features: good matches, a middling one, a far one,
+# and a detection with no prior road nearby. Hand-made; not fusion output.
+_MOCK_PRIORS: list[tuple[str | None, float | None]] = [
+    ("mock-seg-1", 1.5),
+    ("mock-seg-1", 4.0),
+    ("mock-seg-2", 12.0),
+    ("mock-seg-2", 22.0),
+    (None, None),
+]
+
+
+def attach_mock_priors(polylines: list[Polyline]) -> list[Polyline]:
+    """Give every polyline a hand-made prior match (stand-in for fusion output)."""
+    if any(p.prior is not None for p in polylines):
+        raise ValueError("polylines already carry prior matches")
+    return [
+        replace(poly, prior=PriorMatch(*_MOCK_PRIORS[i % len(_MOCK_PRIORS)]))
+        for i, poly in enumerate(polylines)
     ]
