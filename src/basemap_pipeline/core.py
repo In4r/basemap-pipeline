@@ -9,7 +9,10 @@ are, pass `use_mock=True` (hand-made vectors) or your own `polylines`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from pyproj import CRS
 
 
 class BBox(NamedTuple):
@@ -29,6 +32,34 @@ class BBox(NamedTuple):
             raise ValueError(
                 f"Invalid latitude range: min_lat={self.min_lat}, max_lat={self.max_lat}"
             )
+
+
+# Flip to True when the imagery -> model -> vectorizer -> fusion stages are wired into
+# generate_basemap (see docs/api.md, "Wiring in the real pipeline"). The API reports it.
+PIPELINE_INTEGRATED = False
+
+
+class InvalidCRSError(ValueError):
+    """The requested EPSG code is unknown or not in U.S. survey feet."""
+
+
+class DocumentValidationError(ValueError):
+    """The emitted document failed schema validation (a bug, not a bad request)."""
+
+
+def check_epsg(epsg: int) -> CRS:
+    """Return the pyproj CRS for `epsg`, or raise InvalidCRSError."""
+    from pyproj import CRS
+    from pyproj.exceptions import CRSError
+
+    try:
+        crs = CRS.from_epsg(epsg)
+    except CRSError as exc:
+        raise InvalidCRSError(f"EPSG:{epsg} is not a known CRS") from exc
+    unit = crs.axis_info[0].unit_name if crs.axis_info else ""
+    if "us survey foot" not in unit.lower():
+        raise InvalidCRSError(f"EPSG:{epsg} is in {unit!r}; need US survey feet")
+    return crs
 
 
 DEFAULT_EPSG = 2263  # NAD83 / New York Long Island (ftUS); pick the state plane zone for your bbox
@@ -82,8 +113,6 @@ def generate_basemap(
         NotImplementedError: no `polylines` given and `use_mock` is False (the
             imagery -> model -> vectorizer stages are not wired in yet).
     """
-    from pyproj import CRS
-
     from basemap_pipeline import geometry_document as gd
     from basemap_pipeline.mock_vectors import attach_mock_priors, mock_polylines
     from basemap_pipeline.validate import validate_document
@@ -92,9 +121,7 @@ def generate_basemap(
         bbox = BBox(*bbox)
     bbox.validate()
 
-    crs = CRS.from_epsg(epsg)
-    if "us survey foot" not in crs.axis_info[0].unit_name.lower():
-        raise ValueError(f"EPSG:{epsg} is in {crs.axis_info[0].unit_name!r}; need US survey feet")
+    crs = check_epsg(epsg)
 
     is_mock = polylines is None
     if polylines is None:
@@ -133,7 +160,9 @@ def generate_basemap(
     )
     problems = validate_document(document)
     if problems:
-        raise ValueError("emitted document failed schema validation: " + "; ".join(problems))
+        raise DocumentValidationError(
+            "emitted document failed schema validation: " + "; ".join(problems)
+        )
 
     path = gd.write_document(document, out_dir) if out_dir else None
     return BasemapResult(

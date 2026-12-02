@@ -14,12 +14,14 @@ basemap-pipeline/
 │   ├── core.py             # BBox type + generate_basemap() -> geometry document
 │   ├── geometry_document.py # v0 document builder + confidence
 │   ├── validate.py          # schema validation (`validate-geometry`)
+│   ├── api.py               # HTTP API (`basemap-api`)
 │   ├── mock_vectors.py      # hand-made vectors until the vectorizer lands
 │   ├── schema/              # geometry_document_v0.schema.json
 │   └── cli.py               # `generate-basemap` CLI entrypoint
 ├── scripts/                  # exploratory/one-off scripts, not part of the package
 │   ├── naip_fetch.py
 │   ├── noaa_fetch.py
+│   ├── api_smoke_test.sh
 │   ├── publish_outputs.sh
 │   └── storage_smoke_test.sh
 ├── data/                     # imagery + annotations, versioned with DVC (see docs/storage.md)
@@ -60,6 +62,17 @@ validate-geometry data/outputs/geometry/*.json
 
 See [docs/geometry-document.md](docs/geometry-document.md) for the document format,
 confidence, and how to fetch emitted documents from storage.
+
+## API
+
+```bash
+pip install -e ".[api]"
+BASEMAP_ALLOW_MOCK=1 basemap-api      # http://127.0.0.1:8000/docs
+```
+
+`POST /v1/geometry` takes a bounding box and returns the geometry document. The real
+pipeline is not wired in yet, so requests need `"mock": true` for now. See
+[docs/api.md](docs/api.md) for endpoints, errors and the CAD import contract.
 
 ## Data and model storage
 

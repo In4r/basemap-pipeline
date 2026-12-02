@@ -20,3 +20,4 @@ out and is ready to be real pipeline code, move/refactor it into `src/`
   Offline tests are in `tests/test_noaa_fetch.py`. Needs `pip install requests pyproj`.
 - **publish_outputs.sh** — validates emitted geometry documents in
   `data/outputs/geometry/`, then versions them with DVC (see `docs/geometry-document.md`).
+- **api_smoke_test.sh** — starts the API server and checks it end to end (used by CI).

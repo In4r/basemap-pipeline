@@ -114,3 +114,12 @@ def test_cli_fails_on_bad_file(tmp_path, doc):
     assert validate_main([str(good)]) == 0
     assert validate_main([str(good), str(bad)]) == 1
     assert validate_main([str(tmp_path / "missing.json")]) == 1
+
+
+def test_schema_classes_match_the_code():
+    """One list of object classes: the schema enum and FEATURE_CLASSES must not drift apart."""
+    from basemap_pipeline.geometry_document import FEATURE_CLASSES
+    from basemap_pipeline.validate import load_schema
+
+    enum = load_schema()["$defs"]["feature"]["properties"]["class"]["enum"]
+    assert tuple(enum) == FEATURE_CLASSES

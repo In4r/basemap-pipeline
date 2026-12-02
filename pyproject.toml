@@ -23,6 +23,14 @@ dev = [
     "pytest>=7.4",
     "ruff>=0.4",
     "mypy>=1.8",
+    # the API and its tests, so the existing CI install covers them
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "httpx>=0.27",
+]
+api = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
 ]
 storage = [
     "dvc[s3]>=3.50",
@@ -31,6 +39,7 @@ storage = [
 [project.scripts]
 generate-basemap = "basemap_pipeline.cli:main"
 validate-geometry = "basemap_pipeline.validate:main"
+basemap-api = "basemap_pipeline.api:serve"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -39,7 +48,7 @@ where = ["src"]
 basemap_pipeline = ["schema/*.json"]
 
 [[tool.mypy.overrides]]
-module = ["jsonschema", "jsonschema.*", "pyproj", "pyproj.*"]
+module = ["jsonschema", "jsonschema.*", "pyproj", "pyproj.*", "uvicorn", "uvicorn.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
